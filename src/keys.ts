@@ -1,0 +1,23 @@
+import type { CandleInterval } from '@siebly/hyperliquid-api';
+import { normalizeBase } from './exchanges.js';
+import type { ExchangeId } from './types.js';
+
+const root = ['crypto'] as const;
+
+/** Hierarchical TanStack Query key factory. Invalidate `cryptoQueryKeys.all` to refetch everything. */
+export const cryptoQueryKeys = {
+  all: root,
+  exchanges: () => [...root, 'exchanges'] as const,
+  orderBooks: () => [...root, 'orderBook'] as const,
+  orderBook: (exchange: ExchangeId, symbol: string, depth = 10) =>
+    [...root, 'orderBook', exchange, normalizeBase(symbol), depth] as const,
+  spread: (symbol: string, exchanges: ReadonlyArray<ExchangeId> = []) =>
+    [...root, 'spread', normalizeBase(symbol), [...exchanges].sort()] as const,
+  hyperliquid: () => [...root, 'hyperliquid'] as const,
+  hyperliquidPerps: (limit = 20) => [...root, 'hyperliquid', 'perps', limit] as const,
+  hyperliquidCandles: (coin: string, interval: CandleInterval = '1h', limit = 24) =>
+    [...root, 'hyperliquid', 'candles', normalizeBase(coin), interval, limit] as const,
+  hyperliquidAccount: (address: string) =>
+    [...root, 'hyperliquid', 'account', address.toLowerCase()] as const,
+  hyperliquidMids: () => [...root, 'hyperliquid', 'mids'] as const,
+};

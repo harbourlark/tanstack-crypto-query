@@ -1,0 +1,123 @@
+import {
+  WebsocketClient as HyperliquidWsClient,
+  type DefaultLogger,
+  type WebsocketMessageEvent,
+} from '@siebly/hyperliquid-api';
+import type { QueryClient } from '@tanstack/query-core';
+import { finalizeBook, normalizeBase } from './exchanges.js';
+import { cryptoQueryKeys } from './keys.js';
+import type { BookLevel, NormalizedOrderBook } from './types.js';
+
+export interface HyperliquidMidsSnapshot {
+  readonly mids: Readonly<Record<string, number>>;
+  readonly updatedAt: number;
+}
+
+export interface CacheSyncHandle {
+  /** Closes the WebSocket and stops writing to the cache. Safe to call more than once. */
+  close(): void;
+}
+
+export interface CacheSyncOptions {
+  /** Called after every cache write. */
+  onUpdate?: () => void;
+  onError?: (error: Error) => void;
+  logger?: DefaultLogger;
+}
+
+export interface MidsSyncOptions extends CacheSyncOptions {
+  /** Only keep these coins. Empty or omitted keeps every market. */
+  coins?: ReadonlyArray<string>;
+}
+
+export interface L2BookSyncOptions extends CacheSyncOptions {
+  depth?: number;
+}
+
+export const quietLogger: DefaultLogger = {
+  trace: () => {},
+  info: () => {},
+  error: () => {},
+};
+
+function toError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+function openClient(options: CacheSyncOptions) {
+  const ws = new HyperliquidWsClient({ connectionTimeout: 10_000 }, options.logger ?? quietLogger);
+  let closed = false;
+  const handle: CacheSyncHandle = {
+    close: () => {
+      if (closed) return;
+      closed = true;
+      ws.removeAllListeners();
+      ws.closeAll();
+    },
+  };
+  ws.on('exception', (err: unknown) => {
+    if (!closed) options.onError?.(toError(err));
+  });
+  return { ws, handle, isClosed: () => closed };
+}
+
+/** Streams Hyperliquid allMids into queryClient under cryptoQueryKeys.hyperliquidMids(). */
+export function subscribeHyperliquidMidsToCache(
+  queryClient: QueryClient,
+  options: MidsSyncOptions = {},
+): CacheSyncHandle {
+  const wanted = new Set((options.coins ?? []).map((c) => normalizeBase(c)).filter((c) => c.length > 0));
+  const { ws, handle, isClosed } = openClient(options);
+
+  ws.on('message', (event: WebsocketMessageEvent) => {
+    if (isClosed() || event.channel !== 'allMids') return;
+    const mids: Record<string, number> = {};
+    for (const [coin, raw] of Object.entries(event.data.mids)) {
+      if (wanted.size > 0 && !wanted.has(coin)) continue;
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) mids[coin] = parsed;
+    }
+    if (Object.keys(mids).length === 0) return;
+    queryClient.setQueryData<HyperliquidMidsSnapshot>(cryptoQueryKeys.hyperliquidMids(), {
+      mids,
+      updatedAt: Date.now(),
+    });
+    options.onUpdate?.();
+  });
+
+  ws.subscribe({ type: 'allMids' }).catch((err: unknown) => {
+    if (!isClosed()) options.onError?.(toError(err));
+  });
+  return handle;
+}
+
+/** Streams a Hyperliquid l2Book into queryClient under cryptoQueryKeys.orderBook('hyperliquid', coin, depth). */
+export function subscribeHyperliquidL2BookToCache(
+  queryClient: QueryClient,
+  coin: string,
+  options: L2BookSyncOptions = {},
+): CacheSyncHandle {
+  const base = normalizeBase(coin);
+  const depth = options.depth ?? 10;
+  const { ws, handle, isClosed } = openClient(options);
+
+  const toLevels = (rows: ReadonlyArray<{ px: string; sz: string }>): BookLevel[] =>
+    rows
+      .slice(0, depth)
+      .map((l) => ({ price: Number(l.px), size: Number(l.sz) }))
+      .filter((l) => Number.isFinite(l.price) && Number.isFinite(l.size));
+
+  ws.on('message', (event: WebsocketMessageEvent) => {
+    if (isClosed() || event.channel !== 'l2Book' || event.data.coin !== base) return;
+    const started = performance.now();
+    const [rawBids, rawAsks] = event.data.levels;
+    const book = finalizeBook('hyperliquid', base, base, toLevels(rawBids), toLevels(rawAsks), started);
+    queryClient.setQueryData<NormalizedOrderBook>(cryptoQueryKeys.orderBook('hyperliquid', base, depth), book);
+    options.onUpdate?.();
+  });
+
+  ws.subscribe({ type: 'l2Book', coin: base }).catch((err: unknown) => {
+    if (!isClosed()) options.onError?.(toError(err));
+  });
+  return handle;
+}

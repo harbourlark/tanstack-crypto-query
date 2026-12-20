@@ -1,0 +1,87 @@
+{
+  "name": "tanstack-crypto-query",
+  "version": "0.1.0",
+  "description": "TanStack Query v5 key factories, queryOptions, React hooks, and live Hyperliquid WebSocket cache sync for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "smoke": "npm run build && node dist/smoke.js"
+  },
+  "keywords": [
+    "tanstack-query",
+    "react-query",
+    "react",
+    "hooks",
+    "hyperliquid",
+    "crypto",
+    "market-data",
+    "orderbook",
+    "websocket",
+    "typescript",
+    "binance",
+    "bybit",
+    "okx",
+    "coinbase",
+    "kraken"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "^1.1.0",
+    "@siebly/hyperliquid-api": "^1.0.5",
+    "@siebly/kraken-api": "^1.2.0",
+    "@tanstack/query-core": "^5.90.0",
+    "binance": "^3.7.0",
+    "bitget-api": "^3.3.0",
+    "bybit-api": "^4.9.0",
+    "coinbase-api": "^1.4.0",
+    "gateio-api": "^1.7.0",
+    "kucoin-api": "^2.7.0",
+    "okx-api": "^3.2.11"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.90.0",
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.90.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0",
+    "typescript": "^5.8.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harbourlark/tanstack-crypto-query.git"
+  },
+  "homepage": "https://github.com/harbourlark/tanstack-crypto-query#readme",
+  "bugs": {
+    "url": "https://github.com/harbourlark/tanstack-crypto-query/issues"
+  }
+}
