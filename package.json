@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit",
     "smoke": "npm run build && node dist/smoke.js",
     "prepublishOnly": "npm run typecheck && npm run build && npm test",
-    "test": "npm run build && node --test \"tests/*.test.mjs\""
+    "test": "npm run build && node --test tests/keys.test.mjs tests/multi.test.mjs tests/queries.test.mjs tests/sync.test.mjs tests/validation.test.mjs"
   },
   "keywords": [
     "tanstack-query",
