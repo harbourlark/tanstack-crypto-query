@@ -1,36 +1,60 @@
 # tanstack-crypto-query
 
-TanStack Query v5 toolkit for crypto market data in TypeScript: query key factories, `queryOptions`-style factories, typed React hooks, and live Hyperliquid WebSocket to `QueryClient` cache sync. Covers Hyperliquid perpetuals and 10 exchanges with no API keys needed for public data.
+[![CI](https://github.com/harbourlark/tanstack-crypto-query/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/tanstack-crypto-query/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](tsconfig.json)
 
-Built on the [Siebly](https://siebly.io) exchange SDKs. Docs: https://docs.siebly.com/ and https://docs.siebly.com/hyperliquid/ (more at [siebly.com](https://siebly.com)).
+TanStack Query v5 toolkit for crypto market data in strict TypeScript: hierarchical query key factories, framework-agnostic `queryOptions` factories, typed React hooks, lazy per-exchange SDK client caching, and live Hyperliquid WebSocket-to-`QueryClient` cache sync across Hyperliquid perpetuals and 10 major exchanges. No API keys needed for public market data.
 
-## Exchanges
+Built on the [Siebly](https://siebly.io) exchange SDKs. Full SDK docs live at [docs.siebly.com](https://docs.siebly.com/) and [docs.siebly.com/hyperliquid/](https://docs.siebly.com/hyperliquid/), with ecosystem overview at [siebly.com](https://siebly.com).
 
-| Venue | SDK |
-| --- | --- |
-| Hyperliquid | [@siebly/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) |
-| Binance | [binance](https://github.com/sieblyio/binance) |
-| Bybit | [bybit-api](https://github.com/sieblyio/bybit-api) |
-| OKX | [okx-api](https://github.com/sieblyio/okx-api) |
-| Bitget | [bitget-api](https://github.com/sieblyio/bitget-api) |
-| KuCoin | [kucoin-api](https://github.com/sieblyio/kucoin-api) |
-| Gate.io | [gateio-api](https://github.com/sieblyio/gateio-api) |
-| Coinbase | [coinbase-api](https://github.com/sieblyio/coinbase-api) |
-| Kraken | [@siebly/kraken-api](https://github.com/sieblyio/kraken-api) |
-| HTX | [@siebly/htx-api](https://github.com/sieblyio/htx-api) |
+## Architecture
 
-The SDKs handle base URLs, signing and transport, so this package contains no hardcoded endpoints.
+```
+React / Vue / Solid / Node (@tanstack/query-core)
+   |
+   +--> cryptoQueryKeys.*              (normalised, deduplicated keys)
+   +--> *QueryOptions(...)             (fetchQuery / prefetchQuery / useQuery / useSuspenseQuery)
+   +--> subscribeHyperliquid*ToCache() (Hyperliquid WS -> queryClient.setQueryData)
+   |
+   v
+Lazy Siebly SDK Client Cache (src/clients.ts) + ValidationError (src/validation.ts)
+   |
+   +--> Hyperliquid (@siebly/hyperliquid-api)   +--> Binance (binance)
+   +--> Bybit (bybit-api)                       +--> OKX (okx-api)
+   +--> Bitget (bitget-api)                     +--> KuCoin (kucoin-api)
+   +--> Gate.io (gateio-api)                    +--> Coinbase (coinbase-api)
+   +--> Kraken (@siebly/kraken-api)             +--> HTX (@siebly/htx-api)
+```
 
-## Install
+The Siebly SDKs handle all base URLs, request signing, WebSocket heartbeats, and transport, so this package contains zero hardcoded exchange endpoints.
+
+## Supported exchanges (all 10 active Siebly SDKs)
+
+| Venue | npm package | GitHub repository | Example market |
+| --- | --- | --- | --- |
+| Hyperliquid | [`@siebly/hyperliquid-api`](https://www.npmjs.com/package/@siebly/hyperliquid-api) | [sieblyio/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) | `BTC-PERP` |
+| Binance | [`binance`](https://www.npmjs.com/package/binance) | [sieblyio/binance](https://github.com/sieblyio/binance) | `BTCUSDT` |
+| Bybit | [`bybit-api`](https://www.npmjs.com/package/bybit-api) | [sieblyio/bybit-api](https://github.com/sieblyio/bybit-api) | `BTCUSDT` |
+| OKX | [`okx-api`](https://www.npmjs.com/package/okx-api) | [sieblyio/okx-api](https://github.com/sieblyio/okx-api) | `BTC-USDT` |
+| Bitget | [`bitget-api`](https://www.npmjs.com/package/bitget-api) | [sieblyio/bitget-api](https://github.com/sieblyio/bitget-api) | `BTCUSDT` |
+| KuCoin | [`kucoin-api`](https://www.npmjs.com/package/kucoin-api) | [sieblyio/kucoin-api](https://github.com/sieblyio/kucoin-api) | `BTC-USDT` |
+| Gate.io | [`gateio-api`](https://www.npmjs.com/package/gateio-api) | [sieblyio/gateio-api](https://github.com/sieblyio/gateio-api) | `BTC_USDT` |
+| Coinbase | [`coinbase-api`](https://www.npmjs.com/package/coinbase-api) | [sieblyio/coinbase-api](https://github.com/sieblyio/coinbase-api) | `BTC-USD` |
+| Kraken | [`@siebly/kraken-api`](https://www.npmjs.com/package/@siebly/kraken-api) | [sieblyio/kraken-api](https://github.com/sieblyio/kraken-api) | `XBTUSD` |
+| HTX | [`@siebly/htx-api`](https://www.npmjs.com/package/@siebly/htx-api) | [sieblyio/htx-api](https://github.com/sieblyio/htx-api) | `btcusdt` |
+
+## Quick start
 
 ```bash
 git clone https://github.com/harbourlark/tanstack-crypto-query.git
 cd tanstack-crypto-query
 npm ci
-npm run smoke   # live mainnet checks, no keys
+npm run smoke   # runs live mainnet checks across all 10 exchanges, no API keys needed
 ```
 
-## Framework-agnostic usage (@tanstack/query-core)
+## Framework-agnostic usage (`@tanstack/query-core`)
 
 ```ts
 import { QueryClient } from '@tanstack/query-core';
@@ -41,57 +65,88 @@ import {
 } from 'tanstack-crypto-query';
 
 const queryClient = new QueryClient();
-const spread = await queryClient.fetchQuery(crossExchangeSpreadQueryOptions('BTC'));
+
+// Fetch a 10-exchange BTC spread with optional per-venue timeout isolation
+const spread = await queryClient.fetchQuery(
+  crossExchangeSpreadQueryOptions('BTC', { timeoutMs: 8_000 }),
+);
 console.log(spread.crossExchangeSpreadBps, spread.errors);
 
-// Push live allMids into the cache
-const handle = subscribeHyperliquidMidsToCache(queryClient, { coins: ['BTC', 'ETH'] });
-queryClient.getQueryData(cryptoQueryKeys.hyperliquidMids());
+// Stream live Hyperliquid allMids directly into the TanStack Query cache
+const handle = subscribeHyperliquidMidsToCache(queryClient, {
+  coins: ['BTC', 'ETH', 'SOL', 'HYPE'],
+});
+const cached = queryClient.getQueryData(cryptoQueryKeys.hyperliquidMids());
+console.log(cached);
 handle.close();
 
-// Refetch everything under the crypto root
+// Invalidate all crypto queries in one call
 await queryClient.invalidateQueries({ queryKey: cryptoQueryKeys.all });
 ```
 
-Factories: `exchangesQueryOptions`, `orderBookQueryOptions(exchange, symbol, depth)`, `crossExchangeSpreadQueryOptions(symbol, exchanges?)`, `hyperliquidPerpsQueryOptions(limit)`, `hyperliquidCandlesQueryOptions(coin, interval, limit)`, `hyperliquidAccountQueryOptions(address)`. Each returns a plain object that works with `fetchQuery`, `prefetchQuery`, `useQuery` and `useSuspenseQuery`.
-
-Cache sync: `subscribeHyperliquidMidsToCache(queryClient, options?)` and `subscribeHyperliquidL2BookToCache(queryClient, coin, options?)` write into the same keys the REST factories use, so observers update without polling. Both return a handle whose `close()` tears down the WebSocket.
-
-## React hooks
+## React hooks (`tanstack-crypto-query/react`)
 
 ```tsx
-import { useCrossExchangeSpread, useHyperliquidL2BookStream } from 'tanstack-crypto-query/react';
+import {
+  useCrossExchangeSpread,
+  useHyperliquidL2BookStream,
+  useHyperliquidMidsStream,
+} from 'tanstack-crypto-query/react';
 
-function BtcPanel() {
-  const spread = useCrossExchangeSpread('BTC');
+export function MarketPanel() {
+  const spread = useCrossExchangeSpread('BTC', { timeoutMs: 8_000 });
   const book = useHyperliquidL2BookStream('BTC', 10);
-  if (!spread.data || !book.data) return <p>Loading</p>;
+  const mids = useHyperliquidMidsStream(['BTC', 'ETH', 'HYPE']);
+
   return (
-    <p>
-      Spread {spread.data.crossExchangeSpreadBps} bps, HL bid {book.data.bids[0]?.price}
-    </p>
+    <pre>
+      {JSON.stringify(
+        {
+          spreadBps: spread.data?.crossExchangeSpreadBps,
+          hlBestBid: book.data?.bids[0]?.price,
+          hlMids: mids.data?.mids,
+        },
+        null,
+        2,
+      )}
+    </pre>
   );
 }
 ```
 
-Hooks: `useCryptoExchanges`, `useOrderBook`, `useCrossExchangeSpread`, `useHyperliquidPerps`, `useHyperliquidCandles`, `useHyperliquidAccount`, `useHyperliquidMidsStream`, `useHyperliquidL2BookStream`. The stream hooks open a WebSocket in `useEffect` and close it on unmount.
+## API overview
 
-`react` and `@tanstack/react-query` are optional peer dependencies, only needed for the `/react` entry point.
+| Export | Entrypoint | Purpose |
+| --- | --- | --- |
+| `cryptoQueryKeys` | `.` | Hierarchical key factory (`all`, `exchanges`, `orderBook`, `spread`, `hyperliquid*`) with normalised symbols and deduplicated exchange lists |
+| `exchangesQueryOptions()` | `.` | Metadata for all 10 active exchanges and their Siebly SDKs |
+| `orderBookQueryOptions(exchange, symbol, depth?)` | `.` | Normalised L2 order book for any supported exchange |
+| `crossExchangeSpreadQueryOptions(symbol, exchangesOrOptions?)` | `.` | Parallel spread snapshot across selected or all 10 exchanges, with optional `timeoutMs` per-venue isolation |
+| `hyperliquidPerpsQueryOptions(limit?)` | `.` | Hyperliquid perpetuals sorted by open interest with mark/oracle price and funding APR |
+| `hyperliquidCandlesQueryOptions(coin, interval?, limit?)` | `.` | Hyperliquid OHLCV candles |
+| `hyperliquidAccountQueryOptions(address)` | `.` | Read-only Hyperliquid clearinghouse summary for a `0x` address |
+| `subscribeHyperliquidMidsToCache(queryClient, options?)` | `.` | Pushes live Hyperliquid `allMids` ticks into `cryptoQueryKeys.hyperliquidMids()` |
+| `subscribeHyperliquidL2BookToCache(queryClient, coin, options?)` | `.` | Pushes live Hyperliquid `l2Book` updates into `cryptoQueryKeys.orderBook('hyperliquid', coin, depth)` |
+| `getPublicClient`, `getHyperliquidClient`, `publicClientCacheSize`, `clearClientCache` | `.` | Lazy per-exchange public REST client cache |
+| `ValidationError` + validators | `.` | Typed input validation for symbols, exchanges, depths, candle intervals, EVM addresses, and timeouts |
+| `useCryptoExchanges`, `useOrderBook`, `useCrossExchangeSpread`, `useHyperliquidPerps`, `useHyperliquidCandles`, `useHyperliquidAccount`, `useHyperliquidMidsStream`, `useHyperliquidL2BookStream` | `./react` | Typed React hooks backed by the same factories and cache keys |
 
-## API key security
+## Validation and client caching
 
-Everything here uses public endpoints. If you extend it with private endpoints:
+- **Lazy client caching**: `getPublicClient(exchange)` creates at most one public Siebly REST client per exchange and reuses it across TanStack Query refetches. Call `clearClientCache()` during test teardown if needed.
+- **Strict input validation**: invalid symbols, unknown exchange IDs, out-of-range depths/limits, unsupported candle intervals, malformed `0x` addresses, and out-of-range `timeoutMs` values throw `ValidationError` before hitting any exchange API.
+- **Per-venue timeout isolation**: passing `{ timeoutMs: 8_000 }` to `fetchCrossExchangeSpread` or `crossExchangeSpreadQueryOptions` ensures one slow exchange lands in `snapshot.errors` instead of delaying the entire cross-exchange snapshot.
 
-- Keep exchange API keys strictly server-side, behind an API route or BFF. Never ship them in a browser bundle; your React hooks should call your own backend.
-- Enforce strict IP whitelists on every key.
-- Grant only the minimum permissions needed (read-only where possible, never withdrawals unless essential).
-- On Hyperliquid, use dedicated API/agent wallets rather than your main wallet key.
+## Security and API key hygiene
 
-## Scripts
+This package only calls public, unauthenticated market-data and read-only Hyperliquid endpoints, so it does not require any API keys or private keys.
 
-- `npm run typecheck`: strict TypeScript with `noUncheckedIndexedAccess`
-- `npm run build`: compile to `dist/`
-- `npm run smoke`: 8 live mainnet checks covering every factory plus both WebSocket cache syncs
+If you extend this project with authenticated endpoints using the underlying [Siebly SDKs](https://docs.siebly.com/):
+- Keep signing and secret credentials strictly on the server (never embed exchange API secrets or private keys in browser bundles).
+- Enable strict IP whitelists on every exchange API key.
+- Grant only the minimum permissions required for the capabilities your app actually uses (for example, read-only keys for portfolio views, and dedicated scoped API wallets on Hyperliquid rather than your main wallet key).
+
+See [SECURITY.md](SECURITY.md) for reporting details.
 
 ## Licence
 

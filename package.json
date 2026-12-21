@@ -1,7 +1,8 @@
 {
   "name": "tanstack-crypto-query",
-  "version": "0.1.0",
-  "description": "TanStack Query v5 key factories, queryOptions, React hooks, and live Hyperliquid WebSocket cache sync for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "version": "0.1.1",
+  "description": "TanStack Query v5 key factories, queryOptions, React hooks, lazy client caching, and live Hyperliquid WebSocket cache sync for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "author": "harbourlark",
   "type": "module",
   "license": "MIT",
   "main": "./dist/index.js",
@@ -14,12 +15,14 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "smoke": "npm run build && node dist/smoke.js"
+    "smoke": "npm run build && node dist/smoke.js",
+    "prepublishOnly": "npm run typecheck && npm run build"
   },
   "keywords": [
     "tanstack-query",
@@ -27,6 +30,13 @@
     "react",
     "hooks",
     "hyperliquid",
+    "hyperliquid-api",
+    "hyperliquid-sdk",
+    "hyperliquid-typescript-sdk",
+    "hyperliquid-javascript-sdk",
+    "binance-api",
+    "binance-typescript-sdk",
+    "crypto-exchange-api",
     "crypto",
     "market-data",
     "orderbook",
@@ -35,8 +45,13 @@
     "binance",
     "bybit",
     "okx",
+    "bitget",
+    "kucoin",
+    "gateio",
     "coinbase",
-    "kraken"
+    "kraken",
+    "htx",
+    "siebly"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -74,7 +89,12 @@
     "typescript": "^5.8.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/smoke.*",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "repository": {
     "type": "git",

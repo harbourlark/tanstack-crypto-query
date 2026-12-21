@@ -1,5 +1,5 @@
 import type { CandleInterval } from '@siebly/hyperliquid-api';
-import { normalizeBase } from './exchanges.js';
+import { normalizeBase } from './validation.js';
 import type { ExchangeId } from './types.js';
 
 const root = ['crypto'] as const;
@@ -12,12 +12,12 @@ export const cryptoQueryKeys = {
   orderBook: (exchange: ExchangeId, symbol: string, depth = 10) =>
     [...root, 'orderBook', exchange, normalizeBase(symbol), depth] as const,
   spread: (symbol: string, exchanges: ReadonlyArray<ExchangeId> = []) =>
-    [...root, 'spread', normalizeBase(symbol), [...exchanges].sort()] as const,
+    [...root, 'spread', normalizeBase(symbol), [...new Set(exchanges)].sort()] as const,
   hyperliquid: () => [...root, 'hyperliquid'] as const,
   hyperliquidPerps: (limit = 20) => [...root, 'hyperliquid', 'perps', limit] as const,
   hyperliquidCandles: (coin: string, interval: CandleInterval = '1h', limit = 24) =>
     [...root, 'hyperliquid', 'candles', normalizeBase(coin), interval, limit] as const,
   hyperliquidAccount: (address: string) =>
-    [...root, 'hyperliquid', 'account', address.toLowerCase()] as const,
+    [...root, 'hyperliquid', 'account', address.trim().toLowerCase()] as const,
   hyperliquidMids: () => [...root, 'hyperliquid', 'mids'] as const,
 };

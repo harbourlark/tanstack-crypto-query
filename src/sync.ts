@@ -4,9 +4,10 @@ import {
   type WebsocketMessageEvent,
 } from '@siebly/hyperliquid-api';
 import type { QueryClient } from '@tanstack/query-core';
-import { finalizeBook, normalizeBase } from './exchanges.js';
+import { finalizeBook } from './exchanges.js';
 import { cryptoQueryKeys } from './keys.js';
 import type { BookLevel, NormalizedOrderBook } from './types.js';
+import { validateCoins, validateDepth, validateSymbol } from './validation.js';
 
 export interface HyperliquidMidsSnapshot {
   readonly mids: Readonly<Record<string, number>>;
@@ -66,7 +67,8 @@ export function subscribeHyperliquidMidsToCache(
   queryClient: QueryClient,
   options: MidsSyncOptions = {},
 ): CacheSyncHandle {
-  const wanted = new Set((options.coins ?? []).map((c) => normalizeBase(c)).filter((c) => c.length > 0));
+  const coins = options.coins && options.coins.length > 0 ? validateCoins(options.coins) : [];
+  const wanted = new Set(coins);
   const { ws, handle, isClosed } = openClient(options);
 
   ws.on('message', (event: WebsocketMessageEvent) => {
@@ -97,8 +99,8 @@ export function subscribeHyperliquidL2BookToCache(
   coin: string,
   options: L2BookSyncOptions = {},
 ): CacheSyncHandle {
-  const base = normalizeBase(coin);
-  const depth = options.depth ?? 10;
+  const base = validateSymbol(coin, 'coin');
+  const depth = validateDepth(options.depth ?? 10);
   const { ws, handle, isClosed } = openClient(options);
 
   const toLevels = (rows: ReadonlyArray<{ px: string; sz: string }>): BookLevel[] =>

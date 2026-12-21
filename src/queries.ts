@@ -7,6 +7,7 @@ import {
   fetchHyperliquidCandles,
   fetchHyperliquidPerps,
   fetchOrderBook,
+  type CrossExchangeSpreadOptions,
 } from './exchanges.js';
 import { cryptoQueryKeys } from './keys.js';
 import {
@@ -19,6 +20,9 @@ import {
   type HyperliquidPerp,
   type NormalizedOrderBook,
 } from './types.js';
+import { isHyperliquidAddress } from './validation.js';
+
+export { isHyperliquidAddress };
 
 /** Plain options object accepted by queryClient.fetchQuery, useQuery, useSuspenseQuery and friends. */
 export interface CryptoQueryOptions<TData, TKey extends QueryKey> {
@@ -31,12 +35,6 @@ function define<TData, TKey extends QueryKey>(
   options: CryptoQueryOptions<TData, TKey>,
 ): CryptoQueryOptions<TData, TKey> {
   return options;
-}
-
-const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
-
-export function isHyperliquidAddress(value: string): boolean {
-  return ADDRESS_PATTERN.test(value);
 }
 
 export function exchangesQueryOptions() {
@@ -57,11 +55,15 @@ export function orderBookQueryOptions(exchange: ExchangeId, symbol: string, dept
 
 export function crossExchangeSpreadQueryOptions(
   symbol: string,
-  exchanges: ReadonlyArray<ExchangeId> = ALL_EXCHANGES,
+  exchangesOrOptions: ReadonlyArray<ExchangeId> | CrossExchangeSpreadOptions = ALL_EXCHANGES,
 ) {
+  const keyExchanges: ReadonlyArray<ExchangeId> = Array.isArray(exchangesOrOptions)
+    ? exchangesOrOptions
+    : ((exchangesOrOptions as CrossExchangeSpreadOptions).exchanges ?? ALL_EXCHANGES);
+
   return define<CrossExchangeSpreadSnapshot, ReturnType<typeof cryptoQueryKeys.spread>>({
-    queryKey: cryptoQueryKeys.spread(symbol, exchanges),
-    queryFn: () => fetchCrossExchangeSpread(symbol, exchanges),
+    queryKey: cryptoQueryKeys.spread(symbol, keyExchanges),
+    queryFn: () => fetchCrossExchangeSpread(symbol, exchangesOrOptions),
     staleTime: 5_000,
   });
 }
@@ -85,12 +87,7 @@ export function hyperliquidCandlesQueryOptions(coin: string, interval: CandleInt
 export function hyperliquidAccountQueryOptions(address: string) {
   return define<HyperliquidAccount, ReturnType<typeof cryptoQueryKeys.hyperliquidAccount>>({
     queryKey: cryptoQueryKeys.hyperliquidAccount(address),
-    queryFn: async () => {
-      if (!isHyperliquidAddress(address)) {
-        throw new Error(`Invalid Hyperliquid address: ${address}`);
-      }
-      return fetchHyperliquidAccount(address);
-    },
+    queryFn: () => fetchHyperliquidAccount(address),
     staleTime: 10_000,
   });
 }

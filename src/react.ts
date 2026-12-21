@@ -1,6 +1,7 @@
 import type { CandleInterval } from '@siebly/hyperliquid-api';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import type { CrossExchangeSpreadOptions } from './exchanges.js';
 import { cryptoQueryKeys } from './keys.js';
 import {
   crossExchangeSpreadQueryOptions,
@@ -22,16 +23,21 @@ export function useCryptoExchanges() {
   return useQuery(exchangesQueryOptions());
 }
 
-export function useOrderBook(exchange: ExchangeId, symbol: string, depth = 10, refetchInterval: number | false = 5_000) {
+export function useOrderBook(
+  exchange: ExchangeId,
+  symbol: string,
+  depth = 10,
+  refetchInterval: number | false = 5_000,
+) {
   return useQuery({ ...orderBookQueryOptions(exchange, symbol, depth), refetchInterval });
 }
 
 export function useCrossExchangeSpread(
   symbol: string,
-  exchanges: ReadonlyArray<ExchangeId> = ALL_EXCHANGES,
+  exchangesOrOptions: ReadonlyArray<ExchangeId> | CrossExchangeSpreadOptions = ALL_EXCHANGES,
   refetchInterval: number | false = 10_000,
 ) {
-  return useQuery({ ...crossExchangeSpreadQueryOptions(symbol, exchanges), refetchInterval });
+  return useQuery({ ...crossExchangeSpreadQueryOptions(symbol, exchangesOrOptions), refetchInterval });
 }
 
 export function useHyperliquidPerps(limit = 20) {
@@ -52,7 +58,9 @@ export function useHyperliquidMidsStream(coins: ReadonlyArray<string> = []) {
   const queryClient = useQueryClient();
   const coinsKey = coins.join(',');
   useEffect(() => {
-    const handle = subscribeHyperliquidMidsToCache(queryClient, { coins: coinsKey ? coinsKey.split(',') : [] });
+    const handle = subscribeHyperliquidMidsToCache(queryClient, {
+      coins: coinsKey ? coinsKey.split(',') : [],
+    });
     return () => handle.close();
   }, [queryClient, coinsKey]);
   return useQuery<HyperliquidMidsSnapshot>({

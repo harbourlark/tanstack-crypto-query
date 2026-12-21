@@ -1,99 +1,167 @@
 import { QueryClient, QueryObserver } from '@tanstack/query-core';
 import {
+  ALL_EXCHANGES,
+  clearClientCache,
   crossExchangeSpreadQueryOptions,
   cryptoQueryKeys,
   exchangesQueryOptions,
+  fetchCrossExchangeSpread,
+  fetchOrderBook,
+  getPublicClient,
   hyperliquidAccountQueryOptions,
   hyperliquidCandlesQueryOptions,
   hyperliquidPerpsQueryOptions,
   orderBookQueryOptions,
+  publicClientCacheSize,
   subscribeHyperliquidL2BookToCache,
   subscribeHyperliquidMidsToCache,
+  ValidationError,
   type HyperliquidMidsSnapshot,
   type NormalizedOrderBook,
 } from './index.js';
 
-const HLP_VAULT = '0xdfc24b077bc1425ad1dea75bcb6f8158e10df303';
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-let failures = 0;
+const HLP_VAULT_ADDRESS = '0xdfc24b077bc1425ad1dea75bcb6f8158e10df303';
 
-async function check(name: string, run: () => Promise<string>): Promise<void> {
-  try {
-    console.log(`PASS ${name}: ${await run()}`);
-  } catch (err) {
-    failures += 1;
-    console.log(`FAIL ${name}: ${err instanceof Error ? err.message : String(err)}`);
+function assert(condition: boolean, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message);
   }
 }
 
-function assert(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+async function assertRejectsValidation(fn: () => Promise<unknown>, label: string): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    if (err instanceof ValidationError) return;
+    throw new Error(`${label}: expected ValidationError, got ${err instanceof Error ? err.name : String(err)}`);
+  }
+  throw new Error(`${label}: expected ValidationError but resolved`);
 }
 
 function waitFor(timeoutMs: number, setup: (done: () => void) => () => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    let teardown: () => void = () => {};
-    const timer = setTimeout(() => {
-      teardown();
-      reject(new Error(`timed out after ${timeoutMs} ms`));
-    }, timeoutMs);
-    teardown = setup(() => {
+    let settled = false;
+    let cleanup: () => void = () => {};
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      teardown();
-      resolve();
-    });
+      cleanup();
+      if (err) reject(err);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+    cleanup = setup(() => finish());
   });
 }
 
-await check('exchangesQueryOptions', async () => {
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false },
+  },
+});
+
+let passed = 0;
+let failures = 0;
+
+async function check(name: string, fn: () => Promise<string>): Promise<void> {
+  const started = performance.now();
+  try {
+    const detail = await fn();
+    passed += 1;
+    console.log(`[PASS] ${name} (${Math.round(performance.now() - started)}ms) - ${detail}`);
+  } catch (err) {
+    failures += 1;
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[FAIL] ${name} (${Math.round(performance.now() - started)}ms) - ${message}`);
+  }
+}
+
+await check('exchangesQueryOptions (all 10 active Siebly SDKs)', async () => {
   const list = await queryClient.fetchQuery(exchangesQueryOptions());
   assert(list.length === 10, `expected 10 exchanges, got ${list.length}`);
-  return `${list.length}/10 exchanges configured`;
+  return `${list.map((e) => e.id).join(', ')}`;
 });
 
-await check('crossExchangeSpreadQueryOptions(BTC)', async () => {
-  const options = crossExchangeSpreadQueryOptions('BTC');
-  const snap = await queryClient.fetchQuery(options);
-  assert(snap.errors.length === 0, snap.errors.map((e) => `${e.exchange}: ${e.message}`).join('; '));
-  const sorted = [...snap.tickers].sort((a, b) => a.midPrice - b.midPrice);
-  const low = sorted[0];
-  const high = sorted[sorted.length - 1];
-  assert(low !== undefined && high !== undefined, 'no tickers');
-  const bps = ((high.midPrice - low.midPrice) / low.midPrice) * 10_000;
-  assert(queryClient.getQueryData(options.queryKey) === snap, 'cache miss');
-  return `${snap.tickers.length}/10 ok, ${snap.errors.length} errors, low ${low.exchange} ${low.midPrice} -> high ${high.exchange} ${high.midPrice}, ${bps.toFixed(3)} bps, cache hit`;
+await check('public client cache cold/warm reuse', async () => {
+  clearClientCache();
+  assert(publicClientCacheSize() === 0, 'expected empty cache after clear');
+  const first = getPublicClient('hyperliquid');
+  const second = getPublicClient('hyperliquid');
+  assert(first === second, 'expected identical cached Hyperliquid client instance');
+  for (const id of ALL_EXCHANGES) {
+    const a = getPublicClient(id);
+    const b = getPublicClient(id);
+    assert(a === b, `expected cached client reuse for ${id}`);
+  }
+  assert(publicClientCacheSize() === 10, `expected 10 cached clients, got ${publicClientCacheSize()}`);
+  return '10/10 cold->warm identical instances';
 });
 
-await check('orderBookQueryOptions(hyperliquid, ETH, 5)', async () => {
-  const book = await queryClient.fetchQuery(orderBookQueryOptions('hyperliquid', 'ETH', 5));
-  assert(book.bids[0] !== undefined && book.asks[0] !== undefined, 'empty book');
-  return `bid ${book.bids[0].price} / ask ${book.asks[0].price}, ${book.spreadBps} bps`;
+await check('crossExchangeSpreadQueryOptions(BTC) across all 10 exchanges', async () => {
+  const snap = await queryClient.fetchQuery(crossExchangeSpreadQueryOptions('BTC'));
+  assert(snap.tickers.length === 10, `expected 10/10 live tickers, got ${snap.tickers.length} (errors: ${JSON.stringify(snap.errors)})`);
+  assert(snap.crossExchangeSpreadBps !== null, 'expected non-null crossExchangeSpreadBps');
+  return `${snap.tickers.length}/10 live, bestBid ${snap.bestBidExchange}@${snap.bestBidPrice}, bestAsk ${snap.bestAskExchange}@${snap.bestAskPrice}, spread ${snap.crossExchangeSpreadBps} bps`;
 });
 
-await check('hyperliquidPerpsQueryOptions(10)', async () => {
-  const perps = await queryClient.fetchQuery(hyperliquidPerpsQueryOptions(10));
-  const picks = ['BTC', 'ETH', 'SOL', 'HYPE'].map((c) => perps.find((p) => p.coin === c));
-  const missing = picks.filter((p) => p === undefined).length;
-  assert(missing === 0, `${missing} of BTC/ETH/SOL/HYPE missing from top 10`);
-  return picks.map((p) => (p ? `${p.coin} ${p.markPrice} ${p.fundingAprPercent}% APR` : '')).join(', ');
+await check('crossExchangeSpreadQueryOptions dedupe + timeoutMs + queryKey normalization', async () => {
+  const k1 = cryptoQueryKeys.spread('btc-usdt', ['binance', 'hyperliquid', 'binance']);
+  const k2 = cryptoQueryKeys.spread('BTC', ['hyperliquid', 'binance']);
+  assert(JSON.stringify(k1) === JSON.stringify(k2), 'expected normalized deduplicated spread query keys to match');
+
+  const snap = await queryClient.fetchQuery(
+    crossExchangeSpreadQueryOptions('ETH', {
+      exchanges: ['hyperliquid', 'binance', 'hyperliquid'],
+      timeoutMs: 10_000,
+    }),
+  );
+  assert(snap.tickers.length === 2, `expected 2 deduplicated venues, got ${snap.tickers.length}`);
+  return `deduped 3->2 venues (${snap.tickers.map((t) => t.exchange).join(', ')}), key normalized`;
+});
+
+await check('orderBookQueryOptions(hyperliquid, ETH, 10)', async () => {
+  const book = await queryClient.fetchQuery(orderBookQueryOptions('hyperliquid', 'ETH', 10));
+  assert(book.bids.length > 0 && book.asks.length > 0, 'expected non-empty Hyperliquid ETH book');
+  return `bid ${book.bids[0]?.price} / ask ${book.asks[0]?.price}, spread ${book.spreadBps} bps`;
+});
+
+await check('hyperliquidPerpsQueryOptions(5)', async () => {
+  const perps = await queryClient.fetchQuery(hyperliquidPerpsQueryOptions(5));
+  assert(perps.length === 5, `expected 5 perps, got ${perps.length}`);
+  return perps.map((p) => `${p.coin} $${p.markPrice}`).join(', ');
 });
 
 await check('hyperliquidCandlesQueryOptions(BTC, 1h, 12)', async () => {
   const candles = await queryClient.fetchQuery(hyperliquidCandlesQueryOptions('BTC', '1h', 12));
   assert(candles.length === 12, `expected 12 candles, got ${candles.length}`);
-  return `${candles.length} candles, last close ${candles[candles.length - 1]?.close}`;
+  const last = candles[candles.length - 1];
+  return `12 bars, latest close $${last?.close}`;
 });
 
-await check('hyperliquidAccountQueryOptions(HLP vault)', async () => {
-  const account = await queryClient.fetchQuery(hyperliquidAccountQueryOptions(HLP_VAULT));
-  let rejected = false;
-  try {
-    await queryClient.fetchQuery(hyperliquidAccountQueryOptions('0xnot-an-address'));
-  } catch {
-    rejected = true;
-  }
-  assert(rejected, 'invalid address was not rejected');
-  return `equity $${account.accountValue.toFixed(2)}, ${account.positions.length} positions, invalid address rejected`;
+await check('hyperliquidAccountQueryOptions (read-only HLP vault)', async () => {
+  const account = await queryClient.fetchQuery(hyperliquidAccountQueryOptions(HLP_VAULT_ADDRESS));
+  assert(account.address === HLP_VAULT_ADDRESS, 'expected lowercased address');
+  assert(Number.isFinite(account.accountValue), 'expected numeric accountValue');
+  return `equity $${account.accountValue.toFixed(2)}, ${account.positions.length} positions`;
+});
+
+await check('ValidationError rejections (8 invalid inputs)', async () => {
+  await assertRejectsValidation(() => fetchOrderBook('hyperliquid', '   '), 'blank symbol');
+  await assertRejectsValidation(() => fetchOrderBook('unknown' as never, 'BTC'), 'unknown exchange');
+  await assertRejectsValidation(() => fetchOrderBook('hyperliquid', 'BTC', 0), 'depth 0');
+  await assertRejectsValidation(() => fetchOrderBook('hyperliquid', 'BTC', 99), 'depth > 50');
+  await assertRejectsValidation(() => fetchCrossExchangeSpread('BTC', []), 'empty exchanges');
+  await assertRejectsValidation(() => fetchCrossExchangeSpread('BTC', { timeoutMs: 10 }), 'timeoutMs < 100');
+  await assertRejectsValidation(
+    () => queryClient.fetchQuery(hyperliquidCandlesQueryOptions('BTC', '7m' as never, 10)),
+    'invalid candle interval',
+  );
+  await assertRejectsValidation(
+    () => queryClient.fetchQuery(hyperliquidAccountQueryOptions('0xnot-an-address')),
+    'invalid EVM address',
+  );
+  return '8/8 ValidationError rejections verified';
 });
 
 await check('subscribeHyperliquidMidsToCache', async () => {
@@ -134,5 +202,6 @@ await check('subscribeHyperliquidL2BookToCache(BTC)', async () => {
 });
 
 queryClient.clear();
-console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`);
+clearClientCache();
+console.log(`${passed}/${passed + failures} CHECKS PASSED`);
 process.exitCode = failures === 0 ? 0 : 1;
