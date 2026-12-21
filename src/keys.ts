@@ -20,4 +20,10 @@ export const cryptoQueryKeys = {
   hyperliquidAccount: (address: string) =>
     [...root, 'hyperliquid', 'account', address.trim().toLowerCase()] as const,
   hyperliquidMids: () => [...root, 'hyperliquid', 'mids'] as const,
+  hyperliquidMid: (coin: string) => [...root, 'hyperliquid', 'mid', normalizeBase(coin)] as const,
+  hyperliquidFundingRates: (coins: ReadonlyArray<string> = [], limit?: number, sort: 'funding' | 'coin' = 'funding') =>
+    [...root, 'hyperliquid', 'fundingRates', [...new Set(coins.map(normalizeBase))].sort(), limit ?? null, sort] as const,
+  exchangePrices: () => [...root, 'price'] as const,
+  exchangePrice: (exchange: ExchangeId, symbol: string, depth = 5) =>
+    [...root, 'price', exchange, normalizeBase(symbol), depth] as const,
 };

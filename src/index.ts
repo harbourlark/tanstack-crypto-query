@@ -32,6 +32,20 @@ export {
   fetchOrderBook,
   type CrossExchangeSpreadOptions,
 } from './exchanges.js';
+export {
+  fetchHyperliquidFundingRates,
+  type HyperliquidFundingRatesOptions,
+} from './funding.js';
+export {
+  buildExchangeComparisonQueries,
+  compareExchangePrices,
+  createMultiExchangePriceQueries,
+  fetchExchangePrice,
+  type ExchangePriceComparison,
+  type ExchangePriceQueryKey,
+  type ExchangePriceQueryOptions,
+  type MultiExchangePriceQueriesOptions,
+} from './multi.js';
 export * from './keys.js';
 export * from './queries.js';
 export * from './sync.js';

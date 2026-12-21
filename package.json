@@ -1,7 +1,7 @@
 {
   "name": "tanstack-crypto-query",
-  "version": "0.1.1",
-  "description": "TanStack Query v5 key factories, queryOptions, React hooks, lazy client caching, and live Hyperliquid WebSocket cache sync for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
+  "version": "0.2.0",
+  "description": "TanStack Query v5 key factories, queryOptions, React hooks, Hyperliquid funding rates, WebSocket cache sync, and multi-exchange price queries for Hyperliquid perpetuals and 10 crypto exchanges. No API keys needed.",
   "author": "harbourlark",
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "smoke": "npm run build && node dist/smoke.js",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "keywords": [
     "tanstack-query",

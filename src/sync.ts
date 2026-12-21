@@ -123,3 +123,67 @@ export function subscribeHyperliquidL2BookToCache(
   });
   return handle;
 }
+
+export interface HyperliquidMidSnapshot {
+  readonly coin: string;
+  readonly mid: number;
+  readonly updatedAt: number;
+}
+
+/** Minimal QueryClient surface needed to write streamed mids into the cache. */
+export type MidCacheWriter = Pick<QueryClient, 'setQueryData' | 'getQueryData'>;
+
+/**
+ * Writes one coin's mid from an `allMids` payload into
+ * `cryptoQueryKeys.hyperliquidMid(coin)` and merges it into the shared
+ * `cryptoQueryKeys.hyperliquidMids()` snapshot. Returns the written snapshot,
+ * or `undefined` when the payload has no finite mid for that coin.
+ */
+export function applyHyperliquidMidToCache(
+  queryClient: MidCacheWriter,
+  coin: string,
+  mids: Readonly<Record<string, string | number>>,
+  now: number = Date.now(),
+): HyperliquidMidSnapshot | undefined {
+  const base = validateSymbol(coin, 'coin');
+  const raw = mids[base];
+  if (raw === undefined) return undefined;
+  const mid = Number(raw);
+  if (!Number.isFinite(mid) || mid <= 0) return undefined;
+
+  const snapshot: HyperliquidMidSnapshot = { coin: base, mid, updatedAt: now };
+  queryClient.setQueryData<HyperliquidMidSnapshot>(cryptoQueryKeys.hyperliquidMid(base), snapshot);
+
+  const previous = queryClient.getQueryData<HyperliquidMidsSnapshot>(cryptoQueryKeys.hyperliquidMids());
+  queryClient.setQueryData<HyperliquidMidsSnapshot>(cryptoQueryKeys.hyperliquidMids(), {
+    mids: { ...(previous?.mids ?? {}), [base]: mid },
+    updatedAt: now,
+  });
+  return snapshot;
+}
+
+/**
+ * Streams the Hyperliquid `allMids` WebSocket and pushes one coin's live mid
+ * into the TanStack `QueryClient`. Call `close()` on the returned handle to
+ * unsubscribe and close the socket (safe to call more than once).
+ */
+export function subscribeHyperliquidMidToQueryCache(
+  queryClient: QueryClient,
+  coin: string,
+  options: CacheSyncOptions = {},
+): CacheSyncHandle {
+  const base = validateSymbol(coin, 'coin');
+  const { ws, handle, isClosed } = openClient(options);
+
+  ws.on('message', (event: WebsocketMessageEvent) => {
+    if (isClosed() || event.channel !== 'allMids') return;
+    if (applyHyperliquidMidToCache(queryClient, base, event.data.mids)) {
+      options.onUpdate?.();
+    }
+  });
+
+  ws.subscribe({ type: 'allMids' }).catch((err: unknown) => {
+    if (!isClosed()) options.onError?.(toError(err));
+  });
+  return handle;
+}

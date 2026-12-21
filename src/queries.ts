@@ -9,6 +9,7 @@ import {
   fetchOrderBook,
   type CrossExchangeSpreadOptions,
 } from './exchanges.js';
+import { fetchHyperliquidFundingRates, type HyperliquidFundingRatesOptions } from './funding.js';
 import { cryptoQueryKeys } from './keys.js';
 import {
   ALL_EXCHANGES,
@@ -17,6 +18,7 @@ import {
   type ExchangeId,
   type ExchangeInfo,
   type HyperliquidAccount,
+  type HyperliquidFundingRate,
   type HyperliquidPerp,
   type NormalizedOrderBook,
 } from './types.js';
@@ -89,5 +91,25 @@ export function hyperliquidAccountQueryOptions(address: string) {
     queryKey: cryptoQueryKeys.hyperliquidAccount(address),
     queryFn: () => fetchHyperliquidAccount(address),
     staleTime: 10_000,
+  });
+}
+
+/** Hyperliquid L2 depth snapshot. Shares its cache key with `orderBookQueryOptions('hyperliquid', coin, depth)` and the l2Book WebSocket sync. */
+export function hyperliquidOrderbookQueryOptions(coin: string, depth = 10) {
+  return orderBookQueryOptions('hyperliquid', coin, depth);
+}
+
+/** Live Hyperliquid hourly funding plus predicted per-venue funding rates. */
+export function hyperliquidFundingRatesQueryOptions(
+  optionsOrLimit: HyperliquidFundingRatesOptions | number = {},
+) {
+  const options: HyperliquidFundingRatesOptions =
+    typeof optionsOrLimit === 'number' ? { limit: optionsOrLimit } : optionsOrLimit;
+  const coins = options.coins ?? [];
+  const sort = options.sort ?? 'funding';
+  return define<HyperliquidFundingRate[], ReturnType<typeof cryptoQueryKeys.hyperliquidFundingRates>>({
+    queryKey: cryptoQueryKeys.hyperliquidFundingRates(coins, options.limit, sort),
+    queryFn: () => fetchHyperliquidFundingRates(options),
+    staleTime: 60_000,
   });
 }

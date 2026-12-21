@@ -138,3 +138,37 @@ export interface L2BookStreamEvent {
   readonly asks: ReadonlyArray<BookLevel>;
   readonly receivedAt: string;
 }
+
+export interface ExchangePriceQuote {
+  readonly exchange: ExchangeId;
+  readonly market: string;
+  readonly symbol: string;
+  readonly bestBid: number;
+  readonly bestAsk: number;
+  readonly midPrice: number;
+  readonly spreadBps: number;
+  readonly latencyMs: number;
+  readonly timestampMs: number;
+}
+
+export interface HyperliquidFundingVenue {
+  readonly venue: string;
+  /** Predicted funding rate for this venue over its own funding interval, as a decimal. */
+  readonly fundingRate: number | null;
+  readonly fundingIntervalHours: number | null;
+  readonly nextFundingTime: number | null;
+  /** Predicted rate normalised to an annualised percentage for cross-venue comparison. */
+  readonly fundingAprPercent: number | null;
+}
+
+export interface HyperliquidFundingRate {
+  readonly coin: string;
+  readonly markPrice: number | null;
+  readonly oraclePrice: number | null;
+  /** Premium of the perp over the oracle, in basis points. */
+  readonly premiumBps: number | null;
+  /** Live Hyperliquid funding rate, charged hourly, as a decimal. */
+  readonly hyperliquidFundingHourly: number | null;
+  readonly hyperliquidFundingAprPercent: number | null;
+  readonly predicted: ReadonlyArray<HyperliquidFundingVenue>;
+}

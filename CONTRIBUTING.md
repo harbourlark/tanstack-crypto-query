@@ -8,6 +8,7 @@ Thank you for your interest in improving `tanstack-crypto-query`.
 npm ci
 npm run typecheck
 npm run build
+npm test
 npm run smoke
 ```
 

@@ -13,7 +13,12 @@ import {
   hyperliquidPerpsQueryOptions,
   orderBookQueryOptions,
   publicClientCacheSize,
+  compareExchangePrices,
+  createMultiExchangePriceQueries,
+  hyperliquidFundingRatesQueryOptions,
+  hyperliquidOrderbookQueryOptions,
   subscribeHyperliquidL2BookToCache,
+  subscribeHyperliquidMidToQueryCache,
   subscribeHyperliquidMidsToCache,
   ValidationError,
   type HyperliquidMidsSnapshot,
@@ -199,6 +204,49 @@ await check('subscribeHyperliquidL2BookToCache(BTC)', async () => {
   const book = queryClient.getQueryData<NormalizedOrderBook>(key);
   assert(book !== undefined && book.bids[0] !== undefined && book.asks[0] !== undefined, 'book not in cache');
   return `bid ${book.bids[0].price} / ask ${book.asks[0].price}, ${book.spreadBps} bps, unsubscribed`;
+});
+
+
+await check('hyperliquidOrderbookQueryOptions(BTC, 15)', async () => {
+  const options = hyperliquidOrderbookQueryOptions('BTC', 15);
+  assert(
+    JSON.stringify(options.queryKey) === JSON.stringify(cryptoQueryKeys.orderBook('hyperliquid', 'BTC', 15)),
+    'expected shared Hyperliquid order book key',
+  );
+  const book = await queryClient.fetchQuery(options);
+  assert(book.bids.length > 0 && book.asks.length > 0, 'expected non-empty Hyperliquid BTC book');
+  return `${book.bids.length} bids / ${book.asks.length} asks, bid ${book.bids[0]?.price} / ask ${book.asks[0]?.price}`;
+});
+
+await check('hyperliquidFundingRatesQueryOptions (live + predicted funding)', async () => {
+  const rows = await queryClient.fetchQuery(hyperliquidFundingRatesQueryOptions({ limit: 5 }));
+  assert(rows.length === 5, `expected 5 funding rows, got ${rows.length}`);
+  const withPredicted = rows.filter((r) => r.predicted.length > 0).length;
+  return `${rows.map((r) => `${r.coin} ${r.hyperliquidFundingAprPercent}% APR`).join(', ')}; ${withPredicted}/5 with predicted venue rates`;
+});
+
+await check('createMultiExchangePriceQueries(BTC) across all 10 exchanges', async () => {
+  const queries = createMultiExchangePriceQueries('BTC');
+  assert(queries.length === 10, `expected 10 queries, got ${queries.length}`);
+  const settled = await Promise.allSettled(queries.map((q) => queryClient.fetchQuery(q)));
+  const quotes = settled.map((r) => (r.status === 'fulfilled' ? r.value : undefined));
+  const loaded = quotes.filter((q) => q !== undefined);
+  assert(loaded.length === 10, `expected 10/10 live quotes, got ${loaded.length}`);
+  const comparison = compareExchangePrices('BTC', quotes);
+  return `${loaded.length}/10 live: ${loaded.map((q) => `${q.exchange} ${q.midPrice}`).join(', ')}; range ${comparison.midRangeBps} bps`;
+});
+
+await check('subscribeHyperliquidMidToQueryCache(ETH)', async () => {
+  const key = cryptoQueryKeys.hyperliquidMid('ETH');
+  await waitFor(20_000, (done) => {
+    const handle = subscribeHyperliquidMidToQueryCache(queryClient, 'ETH', { onUpdate: done });
+    return () => handle.close();
+  });
+  const snap = queryClient.getQueryData<{ coin: string; mid: number }>(key);
+  assert(snap !== undefined && snap.mid > 0, 'ETH mid not in cache');
+  const shared = queryClient.getQueryData<HyperliquidMidsSnapshot>(cryptoQueryKeys.hyperliquidMids());
+  assert(shared?.mids.ETH === snap.mid, 'expected shared mids snapshot to include ETH');
+  return `ETH mid ${snap.mid}, merged into shared mids snapshot, unsubscribed`;
 });
 
 queryClient.clear();
