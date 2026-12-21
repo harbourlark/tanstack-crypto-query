@@ -100,7 +100,7 @@
     "type": "git",
     "url": "git+https://github.com/harbourlark/tanstack-crypto-query.git"
   },
-  "homepage": "https://github.com/harbourlark/tanstack-crypto-query#readme",
+  "homepage": "https://docs.siebly.com/",
   "bugs": {
     "url": "https://github.com/harbourlark/tanstack-crypto-query/issues"
   }
