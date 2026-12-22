@@ -49,6 +49,15 @@ describe('applyHyperliquidMidToCache', () => {
     assert.deepEqual(client.getQueryData(cryptoQueryKeys.hyperliquidMids()).mids, { SOL: 151.5, HYPE: 30 });
   });
 
+  it('rejects stale timestamps so older updates cannot overwrite fresher cache entries', () => {
+    const client = createMockClient();
+    applyHyperliquidMidToCache(client, 'BTC', { BTC: '91000' }, 5_000);
+    const stale = applyHyperliquidMidToCache(client, 'BTC', { BTC: '89000' }, 4_000);
+    assert.equal(stale, undefined);
+    assert.equal(client.getQueryData(cryptoQueryKeys.hyperliquidMid('BTC')).mid, 91000);
+    assert.equal(client.getQueryData(cryptoQueryKeys.hyperliquidMids()).mids.BTC, 91000);
+  });
+
   it('ignores missing, non-numeric, or non-positive mids without writing', () => {
     const client = createMockClient();
     assert.equal(applyHyperliquidMidToCache(client, 'BTC', { ETH: '3000' }), undefined);
@@ -70,6 +79,7 @@ describe('applyHyperliquidMidToCache', () => {
       mid: 31.2,
       updatedAt: 42,
     });
+    assert.equal(queryClient.getQueryState(cryptoQueryKeys.hyperliquidMid('HYPE'))?.dataUpdatedAt, 42);
     queryClient.clear();
   });
 });
